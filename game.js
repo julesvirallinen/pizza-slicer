@@ -12,7 +12,7 @@ class PizzaSlicerGame {
 		this.isStarted = false;
         this.participants = [
 			'Willie', 'Ilmari', 'Jules', 'Silva', 'Kia', 'Pinja',
-			'Eetu', 'Yogi', 'Joonas', 'Jukka', 'Joni', 'Jules'
+			'Eetu', 'Yogi', 'Joonas', 'Jukka', 'Joni', 'Jules', "Juha", "Jorma", "Claude"
         ];
 		
 		// Deterministic RNG and precomputed visual elements for stable rendering
@@ -28,12 +28,20 @@ class PizzaSlicerGame {
     }
 
     setupEventListeners() {
+        // Mouse events
         this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
         this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
         this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
         this.canvas.addEventListener('mouseleave', () => this.handleMouseLeave());
         
-		document.getElementById('reset').addEventListener('click', () => this.reset());
+        // Touch events for mobile
+        this.canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e));
+        this.canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e));
+        this.canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e));
+        this.canvas.addEventListener('touchcancel', () => this.handleMouseLeave());
+        
+		document.getElementById('new-meeting').addEventListener('click', () => this.reset());
+        document.getElementById('reset-cuts').addEventListener('click', () => this.resetCuts());
         document.getElementById('check').addEventListener('click', () => this.checkResult());
 		document.getElementById('slices').addEventListener('input', (e) => {
             this.requiredSlices = parseInt(e.target.value);
@@ -67,6 +75,17 @@ class PizzaSlicerGame {
         return {
             x: (e.clientX - rect.left) * scaleX,
             y: (e.clientY - rect.top) * scaleY
+        };
+    }
+
+    getTouchPos(e) {
+        const rect = this.canvas.getBoundingClientRect();
+        const scaleX = this.canvas.width / rect.width;
+        const scaleY = this.canvas.height / rect.height;
+        const touch = e.touches[0] || e.changedTouches[0];
+        return {
+            x: (touch.clientX - rect.left) * scaleX,
+            y: (touch.clientY - rect.top) * scaleY
         };
     }
 
@@ -111,6 +130,44 @@ class PizzaSlicerGame {
             this.currentCut = null;
             this.draw();
         }
+    }
+
+    handleTouchStart(e) {
+        e.preventDefault(); // Prevent scrolling while cutting
+        if (!this.isStarted) return;
+        const pos = this.getTouchPos(e);
+        this.isDrawing = true;
+        this.currentCut = { x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
+    }
+
+    handleTouchMove(e) {
+        e.preventDefault(); // Prevent scrolling while cutting
+        if (!this.isStarted) return;
+        if (!this.isDrawing) return;
+        const pos = this.getTouchPos(e);
+        this.currentCut.x2 = pos.x;
+        this.currentCut.y2 = pos.y;
+        this.draw();
+    }
+
+    handleTouchEnd(e) {
+        e.preventDefault();
+        if (!this.isStarted) return;
+        if (!this.isDrawing) return;
+        const pos = this.getTouchPos(e);
+        this.currentCut.x2 = pos.x;
+        this.currentCut.y2 = pos.y;
+        
+        // Check if the line intersects the pizza
+        if (this.lineIntersectsPizza(this.currentCut)) {
+            this.cuts.push({ ...this.currentCut });
+            this.updateCutCount();
+        }
+        
+        this.isDrawing = false;
+        this.currentCut = null;
+        this.draw();
+        document.getElementById('result').classList.add('hidden');
     }
 
     lineIntersectsPizza(line) {
@@ -177,6 +234,16 @@ class PizzaSlicerGame {
 
     updateCutCount() {
         document.getElementById('cut-count').textContent = this.cuts.length;
+    }
+
+    resetCuts() {
+        this.cuts = [];
+        this.currentCut = null;
+        this.isDrawing = false;
+        this.draw();
+        this.updateCutCount();
+        document.getElementById('result').classList.add('hidden');
+        document.getElementById('pieces-display').classList.add('hidden');
     }
 
 	reset(resetStart = true) {
@@ -762,18 +829,25 @@ class PizzaSlicerGame {
         const pieces = this.calculatePieceAreas();
         
         if (pieces.length < this.requiredSlices) {
-            this.showResult(
-                `Only ${pieces.length} slice${pieces.length !== 1 ? 's' : ''} created. ${this.requiredSlices} people are hungry!`,
-                'poor'
-            );
+            const missing = this.requiredSlices - pieces.length;
+            let msg = `Only ${pieces.length} slice${pieces.length !== 1 ? 's' : ''} created. ${missing} ${missing === 1 ? 'person gets' : 'people get'} no pizza! 😢`;
+            if (this.requiredSlices > 6 && Math.random() < 0.1) {
+                msg += ` 💡 Maybe consider a smaller meeting group?`;
+            }
+            this.showResult(msg, 'poor');
+            
+            // Still show distribution, but with some people getting nothing
+            const avgArea = pieces.reduce((sum, area) => sum + area, 0) / pieces.length;
+            this.displayPieces(pieces, avgArea, true);
             return;
         }
 
         if (pieces.length > this.requiredSlices) {
-            this.showResult(
-                `Too many slices! You have ${pieces.length} slices but only ${this.requiredSlices} people.`,
-                'poor'
-            );
+            let msg = `Too many slices! You have ${pieces.length} slices but only ${this.requiredSlices} people.`;
+            if (this.requiredSlices > 6 && Math.random() < 0.1) {
+                msg += ` 💡 Maybe consider a smaller meeting group?`;
+            }
+            this.showResult(msg, 'poor');
             return;
         }
 
@@ -795,13 +869,19 @@ class PizzaSlicerGame {
         } else if (percentError < 15) {
             message = `😐 Somewhat uneven. Max difference: ${percentError.toFixed(1)}%. Someone might complain...`;
             className = 'okay';
+            if (this.requiredSlices > 6 && Math.random() < 0.1) {
+                message += ` 💡 Try a smaller meeting group?`;
+            }
         } else {
             message = `😠 Very unfair! Max difference: ${percentError.toFixed(1)}%. Expect office drama!`;
             className = 'poor';
+            if (this.requiredSlices > 6 && Math.random() < 0.1) {
+                message += ` 💡 Consider a smaller meeting group!`;
+            }
         }
 
         this.showResult(message, className);
-        this.displayPieces(pieces, avgArea);
+        this.displayPieces(pieces, avgArea, false);
     }
 
     calculatePieceAreas() {
@@ -877,7 +957,7 @@ class PizzaSlicerGame {
         }, 100);
     }
 
-    displayPieces(pieces, avgArea) {
+    displayPieces(pieces, avgArea, hasStarving = false) {
         const display = document.getElementById('pieces-display');
         display.classList.remove('hidden');
 
@@ -899,7 +979,7 @@ class PizzaSlicerGame {
             const participant = this.participants[index];
             const percentage = (area / totalArea * 100).toFixed(1);
             const deviation = ((area - avgArea) / avgArea * 100).toFixed(1);
-            const isSmallest = sortIndex === 0;
+            const isSmallest = sortIndex === 0 && !hasStarving;
             const isLargest = sortIndex === sortedPieces.length - 1;
             
             const cardClass = isSmallest ? 'smallest' : (isLargest ? 'largest' : '');
@@ -917,6 +997,24 @@ class PizzaSlicerGame {
                 </div>
             `;
         });
+
+        // Add empty cards for people who get no pizza
+        if (hasStarving) {
+            const starvingCount = this.requiredSlices - pieces.length;
+            for (let i = 0; i < starvingCount; i++) {
+                const participantIndex = pieces.length + i;
+                const participant = this.participants[participantIndex];
+                html += `
+                    <div class="piece-card no-pizza">
+                        <div class="no-pizza-icon">😢</div>
+                        <div class="participant">${participant}</div>
+                        <div class="size">0%</div>
+                        <div class="percentage">No pizza!</div>
+                        <div class="piece-label">🚫 Nothing</div>
+                    </div>
+                `;
+            }
+        }
 
         html += '</div>';
         display.innerHTML = html;
