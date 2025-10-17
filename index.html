@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pizza Meeting Simulator</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h1>🍕 Pizza Meeting Simulator</h1>
+      <p class="subtitle">
+        Can you divide the pizza fairly among the participants?
+      </p>
+
+      <div class="controls">
+        <div class="input-group">
+          <label for="slices">Meeting participants:</label>
+          <input type="number" id="slices" min="2" max="12" value="6" />
+        </div>
+        <button id="reset">New Meeting</button>
+        <button id="check">Serve Pizza</button>
+      </div>
+
+      <div class="game-area">
+        <canvas id="pizzaCanvas" width="600" height="600"></canvas>
+        <div class="instructions">
+          <p>Click and drag to cut the pizza for your meeting.</p>
+          <p>
+            <span id="required-slices">6</span> people are hungry and waiting...
+          </p>
+          <p>Cuts made: <span id="cut-count">0</span></p>
+        </div>
+      </div>
+
+      <div id="result" class="result hidden"></div>
+      <div id="pieces-display" class="pieces-display hidden"></div>
+    </div>
+
+    <script src="game.js"></script>
+  </body>
+</html>
