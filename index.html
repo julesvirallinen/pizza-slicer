@@ -10,31 +10,51 @@
     <div class="container">
       <h1>🍕 Pizza Meeting Simulator</h1>
       <p class="subtitle">
-        Can you divide the pizza fairly among the participants?
+        Some say a meeting is too large if there's too many people to share a
+        pizza. See how many people you can share a pizza with fairly!
       </p>
 
-      <div class="controls">
-        <div class="input-group">
-          <label for="slices">Meeting participants:</label>
-          <input type="number" id="slices" min="2" max="12" value="6" />
+      <!-- Selection Phase -->
+      <div id="selection-phase" class="selection-phase">
+        <div class="presets">
+          <span class="preset-label">Select participants:</span>
+          <button class="preset-button" data-slices="6">6</button>
+          <button class="preset-button" data-slices="7">7</button>
+          <button class="preset-button" data-slices="8">8</button>
+          <button class="preset-button" data-slices="9">9</button>
+          <button class="preset-button" data-slices="12">12</button>
+          <div class="input-group">
+            <label for="slices">Custom:</label>
+            <input type="number" id="slices" min="2" max="12" value="6" />
+          </div>
         </div>
-        <button id="reset">New Meeting</button>
-        <button id="check">Serve Pizza</button>
+        <button id="start" class="start-button">Start Cutting</button>
       </div>
 
-      <div class="game-area">
-        <canvas id="pizzaCanvas" width="600" height="600"></canvas>
-        <div class="instructions">
-          <p>Click and drag to cut the pizza for your meeting.</p>
-          <p>
-            <span id="required-slices">6</span> people are hungry and waiting...
-          </p>
-          <p>Cuts made: <span id="cut-count">0</span></p>
+      <!-- Game Phase -->
+      <div id="game-phase" class="game-phase hidden">
+        <div class="actions">
+          <button id="reset">New Meeting</button>
+          <button id="check">Serve Pizza</button>
         </div>
-      </div>
 
-      <div id="result" class="result hidden"></div>
-      <div id="pieces-display" class="pieces-display hidden"></div>
+        <div class="game-area">
+          <canvas id="pizzaCanvas" width="600" height="600"></canvas>
+          <div class="instructions">
+            <p id="instruction-line">
+              Click and drag to cut the pizza for your meeting.
+            </p>
+            <p>
+              <span id="required-slices">6</span> people are hungry and
+              waiting...
+            </p>
+            <p>Cuts made: <span id="cut-count">0</span></p>
+          </div>
+        </div>
+
+        <div id="result" class="result hidden"></div>
+        <div id="pieces-display" class="pieces-display hidden"></div>
+      </div>
     </div>
 
     <script src="game.js"></script>

@@ -9,18 +9,22 @@ class PizzaSlicerGame {
         this.requiredSlices = 6;
         this.isDrawing = false;
         this.currentCut = null;
+		this.isStarted = false;
         this.participants = [
-            'Willie', 'Ilmari', 'Jules', 'Silva', 'Kia', 'Pinja',
-            'Eetu', 'Yogi', 'Joonas', 'Jukka', 'Joni', 'Jules'
+			'Willie', 'Ilmari', 'Jules', 'Silva', 'Kia', 'Pinja',
+			'Eetu', 'Yogi', 'Joonas', 'Jukka', 'Joni', 'Jules'
         ];
-        
-        this.init();
+		
+		// Deterministic RNG and precomputed visual elements for stable rendering
+		this.rng = this.createRng(2025);
+		this.precomputed = this.precomputePizzaTextures();
+		
+		this.init();
     }
 
-    init() {
+	init() {
         this.setupEventListeners();
         this.updateRequiredSlices();
-        this.drawPizza();
     }
 
     setupEventListeners() {
@@ -29,13 +33,31 @@ class PizzaSlicerGame {
         this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
         this.canvas.addEventListener('mouseleave', () => this.handleMouseLeave());
         
-        document.getElementById('reset').addEventListener('click', () => this.reset());
+		document.getElementById('reset').addEventListener('click', () => this.reset());
         document.getElementById('check').addEventListener('click', () => this.checkResult());
-        document.getElementById('slices').addEventListener('input', (e) => {
+		document.getElementById('slices').addEventListener('input', (e) => {
             this.requiredSlices = parseInt(e.target.value);
             this.updateRequiredSlices();
-            this.reset();
+			this.reset(false);
         });
+
+		// Preset buttons
+		const presetButtons = document.querySelectorAll('.preset-button');
+		presetButtons.forEach(btn => {
+			btn.addEventListener('click', () => {
+				presetButtons.forEach(b => b.classList.remove('active'));
+				btn.classList.add('active');
+				const v = parseInt(btn.getAttribute('data-slices'));
+				document.getElementById('slices').value = String(v);
+				this.requiredSlices = v;
+				this.updateRequiredSlices();
+				this.reset(false);
+			});
+		});
+
+		document.getElementById('start').addEventListener('click', () => {
+			this.startGame();
+		});
     }
 
     getMousePos(e) {
@@ -48,13 +70,15 @@ class PizzaSlicerGame {
         };
     }
 
-    handleMouseDown(e) {
+	handleMouseDown(e) {
+		if (!this.isStarted) return;
         const pos = this.getMousePos(e);
         this.isDrawing = true;
         this.currentCut = { x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
     }
 
-    handleMouseMove(e) {
+	handleMouseMove(e) {
+		if (!this.isStarted) return;
         if (!this.isDrawing) return;
         const pos = this.getMousePos(e);
         this.currentCut.x2 = pos.x;
@@ -62,7 +86,8 @@ class PizzaSlicerGame {
         this.draw();
     }
 
-    handleMouseUp(e) {
+	handleMouseUp(e) {
+		if (!this.isStarted) return;
         if (!this.isDrawing) return;
         const pos = this.getMousePos(e);
         this.currentCut.x2 = pos.x;
@@ -134,6 +159,17 @@ class PizzaSlicerGame {
         return intersections;
     }
 
+    startGame() {
+        this.isStarted = true;
+        
+        // Hide selection phase, show game phase
+        document.getElementById('selection-phase').classList.add('hidden');
+        document.getElementById('game-phase').classList.remove('hidden');
+        
+        // Draw pizza for the first time
+        this.drawPizza();
+    }
+
     updateRequiredSlices() {
         const slicesText = document.getElementById('required-slices');
         slicesText.textContent = this.requiredSlices;
@@ -143,11 +179,19 @@ class PizzaSlicerGame {
         document.getElementById('cut-count').textContent = this.cuts.length;
     }
 
-    reset() {
+	reset(resetStart = true) {
         this.cuts = [];
         this.currentCut = null;
         this.isDrawing = false;
-        this.draw();
+		if (resetStart) {
+			this.isStarted = false;
+            
+            // Show selection phase, hide game phase
+            document.getElementById('selection-phase').classList.remove('hidden');
+            document.getElementById('game-phase').classList.add('hidden');
+		} else {
+            this.draw();
+        }
         this.updateCutCount();
         document.getElementById('result').classList.add('hidden');
         document.getElementById('pieces-display').classList.add('hidden');
@@ -177,7 +221,10 @@ class PizzaSlicerGame {
         this.ctx.fillStyle = crustGradient;
         this.ctx.fill();
 
-        // Draw cheese base
+		// Draw sauce ring (peeking under cheese near the edge)
+		this.drawSauceRing();
+
+		// Draw cheese base
         const cheeseGradient = this.ctx.createRadialGradient(
             this.centerX - 30, this.centerY - 30, 0,
             this.centerX, this.centerY, this.pizzaRadius - 20
@@ -191,11 +238,21 @@ class PizzaSlicerGame {
         this.ctx.fillStyle = cheeseGradient;
         this.ctx.fill();
 
-        // Add cheese texture/bubbles
+		// Add cheese texture/bubbles
         this.drawCheeseTexture();
+
+		// Modern mozzarella patches and oil shine
+		this.drawMozzarellaPatches();
+		this.drawOilShine();
+
+		// Oregano specks
+		this.drawOreganoSpecks();
 
         // Draw toppings
         this.drawToppings();
+
+		// Crust char marks
+		this.drawCrustChars();
 
         // Subtle crust outline
         this.ctx.beginPath();
@@ -230,6 +287,148 @@ class PizzaSlicerGame {
             this.ctx.fill();
         });
     }
+
+	// ===== 2025 Visuals Helpers =====
+	createRng(seed) {
+		// Mulberry32 deterministic PRNG
+		let t = seed >>> 0;
+		return () => {
+			t += 0x6D2B79F5;
+			let x = Math.imul(t ^ (t >>> 15), 1 | t);
+			x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+			return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+		};
+	}
+
+	precomputePizzaTextures() {
+		// Precompute oregano specks, oil shines, mozzarella patches, crust chars
+		const oregano = [];
+		const speckCount = 160;
+		for (let i = 0; i < speckCount; i++) {
+			const ang = this.rng() * Math.PI * 2;
+			const rad = (this.pizzaRadius - 28) * Math.sqrt(this.rng());
+			const x = this.centerX + Math.cos(ang) * rad;
+			const y = this.centerY + Math.sin(ang) * rad;
+			const r = 0.9 + this.rng() * 1.6;
+			const a = 0.25 + this.rng() * 0.35;
+			oregano.push({ x, y, r, a });
+		}
+
+		const mozz = [];
+		const mozzCount = 12;
+		for (let i = 0; i < mozzCount; i++) {
+			const ang = this.rng() * Math.PI * 2;
+			const rad = (this.pizzaRadius - 50) * Math.sqrt(this.rng());
+			const x = this.centerX + Math.cos(ang) * rad;
+			const y = this.centerY + Math.sin(ang) * rad;
+			const rx = 20 + this.rng() * 36;
+			const ry = 14 + this.rng() * 22;
+			const rot = this.rng() * Math.PI;
+			mozz.push({ x, y, rx, ry, rot });
+		}
+
+		const oil = [];
+		const oilCount = 8;
+		for (let i = 0; i < oilCount; i++) {
+			const start = this.rng() * Math.PI * 2;
+			const len = 0.18 + this.rng() * 0.22;
+			const inner = this.pizzaRadius - (65 + this.rng() * 35);
+			const width = 3 + this.rng() * 3;
+			oil.push({ start, len, inner, width });
+		}
+
+		const chars = [];
+		const charCount = 34;
+		for (let i = 0; i < charCount; i++) {
+			const ang = this.rng() * Math.PI * 2;
+			const len = 0.05 + this.rng() * 0.12;
+			const thickness = 1 + this.rng() * 2;
+			chars.push({ ang, len, thickness });
+		}
+
+		return { oregano, mozz, oil, chars };
+	}
+
+	drawSauceRing() {
+		const outer = this.pizzaRadius - 24;
+		const inner = this.pizzaRadius - 38;
+		const g = this.ctx.createRadialGradient(
+			this.centerX, this.centerY, inner,
+			this.centerX, this.centerY, outer
+		);
+		g.addColorStop(0, 'rgba(178, 28, 10, 0.55)');
+		g.addColorStop(1, 'rgba(212, 63, 32, 0.35)');
+		this.ctx.save();
+		this.ctx.beginPath();
+		this.ctx.arc(this.centerX, this.centerY, outer, 0, Math.PI * 2);
+		this.ctx.arc(this.centerX, this.centerY, inner, 0, Math.PI * 2, true);
+		this.ctx.closePath();
+		this.ctx.fillStyle = g;
+		this.ctx.fill();
+		this.ctx.restore();
+	}
+
+	drawMozzarellaPatches() {
+		const ctx = this.ctx;
+		ctx.save();
+		this.precomputed.mozz.forEach(p => {
+			ctx.save();
+			ctx.translate(p.x, p.y);
+			ctx.rotate(p.rot);
+			ctx.shadowColor = 'rgba(255,255,220,0.4)';
+			ctx.shadowBlur = 6;
+			ctx.beginPath();
+			ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+			ctx.fillStyle = 'rgba(255, 247, 214, 0.35)';
+			ctx.fill();
+			ctx.restore();
+		});
+		ctx.restore();
+	}
+
+	drawOilShine() {
+		const ctx = this.ctx;
+		ctx.save();
+		ctx.lineCap = 'round';
+		this.precomputed.oil.forEach(seg => {
+			ctx.beginPath();
+			ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+			ctx.lineWidth = seg.width;
+			ctx.arc(this.centerX, this.centerY, seg.inner, seg.start, seg.start + seg.len);
+			ctx.stroke();
+
+			ctx.beginPath();
+			ctx.strokeStyle = 'rgba(255,220,120,0.15)';
+			ctx.lineWidth = Math.max(1, seg.width - 1);
+			ctx.arc(this.centerX, this.centerY, seg.inner + 6, seg.start + 0.02, seg.start + seg.len - 0.02);
+			ctx.stroke();
+		});
+		ctx.restore();
+	}
+
+	drawOreganoSpecks() {
+		const ctx = this.ctx;
+		this.precomputed.oregano.forEach(s => {
+			ctx.beginPath();
+			ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+			ctx.fillStyle = `rgba(73, 122, 64, ${s.a})`;
+			ctx.fill();
+		});
+	}
+
+	drawCrustChars() {
+		const ctx = this.ctx;
+		ctx.save();
+		this.precomputed.chars.forEach(c => {
+			ctx.beginPath();
+			ctx.strokeStyle = 'rgba(80, 40, 15, 0.55)';
+			ctx.lineWidth = c.thickness;
+			const r = this.pizzaRadius - 3;
+			ctx.arc(this.centerX, this.centerY, r, c.ang, c.ang + c.len);
+			ctx.stroke();
+		});
+		ctx.restore();
+	}
 
     drawToppings() {
         // Mushrooms (draw first so they're under other toppings)
@@ -671,6 +870,11 @@ class PizzaSlicerGame {
         const resultDiv = document.getElementById('result');
         resultDiv.textContent = message;
         resultDiv.className = `result ${className}`;
+        
+        // Smooth scroll to result after a brief delay
+        setTimeout(() => {
+            resultDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 100);
     }
 
     displayPieces(pieces, avgArea) {
@@ -705,7 +909,7 @@ class PizzaSlicerGame {
             
             html += `
                 <div class="piece-card ${cardClass}">
-                    <canvas id="${canvasId}" width="120" height="120" class="piece-canvas"></canvas>
+                    <canvas id="${canvasId}" width="100" height="100" class="piece-canvas"></canvas>
                     <div class="participant">${participant}</div>
                     <div class="size">${percentage}%</div>
                     <div class="percentage">${deviation > 0 ? '+' : ''}${deviation}% vs avg</div>
@@ -721,6 +925,11 @@ class PizzaSlicerGame {
         sortedPieces.forEach(({ cells }, sortIndex) => {
             this.drawPieceCanvas(`piece-canvas-${sortIndex}`, cells);
         });
+        
+        // Smooth scroll to pieces display after a brief delay
+        setTimeout(() => {
+            display.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 100);
     }
 
     getPieceCells(targetSignature) {
@@ -759,7 +968,7 @@ class PizzaSlicerGame {
         if (!canvas || cells.length === 0) return;
         
         const ctx = canvas.getContext('2d');
-        const size = 120;
+        const size = 100;
         
         // Clear canvas
         ctx.clearRect(0, 0, size, size);
